@@ -412,7 +412,8 @@ QWidget *MainWindow::buildDevicePage()
 
     m_chart = new QChart;
     m_chart->setTitle(QStringLiteral("最近遥测趋势"));
-    m_chart->setAnimationOptions(QChart::SeriesAnimations);
+    // 实时采样每秒持续追加，关闭动画可避免连续重绘时曲线长期停留在入场状态。
+    m_chart->setAnimationOptions(QChart::NoAnimation);
     m_chart->legend()->setVisible(true);
     m_chart->legend()->setAlignment(Qt::AlignBottom);
     m_chart->setMargins(QMargins(8, 8, 8, 8));
