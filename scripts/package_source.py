@@ -12,6 +12,7 @@ INCLUDE_FILES = [
     "CMakeLists.txt",
     "README.md",
     "deliverables/设备通信模拟器与协议测试平台-课程设计报告.docx",
+    "deliverables/交付说明.md",
 ]
 INCLUDE_DIRECTORIES = [
     ".git",
