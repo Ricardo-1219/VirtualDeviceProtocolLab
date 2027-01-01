@@ -21,6 +21,13 @@ qt_add_library(protocol_core STATIC
 target_link_libraries(protocol_core PUBLIC Qt6::Core)
 target_include_directories(protocol_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+qt_add_executable(device_simulator
+    src/simulator/main.cpp
+    src/simulator/virtualdevice.cpp
+    src/simulator/virtualdevice.h
+)
+target_link_libraries(device_simulator PRIVATE protocol_core Qt6::Core Qt6::Network)
+
 qt_add_executable(protocol_tests
     tests/tst_protocol.cpp
 )
@@ -29,3 +36,4 @@ target_link_libraries(protocol_tests PRIVATE protocol_core Qt6::Test)
 enable_testing()
 add_test(NAME protocol_tests COMMAND protocol_tests)
 
+install(TARGETS device_simulator RUNTIME DESTINATION .)
