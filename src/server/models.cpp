@@ -203,14 +203,16 @@ DeviceFilterProxyModel::DeviceFilterProxyModel(QObject *parent)
 
 void DeviceFilterProxyModel::setStatusFilter(int status)
 {
+    beginFilterChange();
     m_statusFilter = status;
-    invalidateFilter();
+    endFilterChange();
 }
 
 void DeviceFilterProxyModel::setTypeFilter(const QString &type)
 {
+    beginFilterChange();
     m_typeFilter = type == QStringLiteral("全部类型") ? QString() : type;
-    invalidateFilter();
+    endFilterChange();
 }
 
 bool DeviceFilterProxyModel::filterAcceptsRow(int sourceRow,
@@ -344,14 +346,16 @@ CommunicationFilterProxyModel::CommunicationFilterProxyModel(QObject *parent)
 
 void CommunicationFilterProxyModel::setDirectionFilter(const QString &direction)
 {
+    beginFilterChange();
     m_direction = direction == QStringLiteral("全部方向") ? QString() : direction;
-    invalidateFilter();
+    endFilterChange();
 }
 
 void CommunicationFilterProxyModel::setStatusFilter(const QString &status)
 {
+    beginFilterChange();
     m_status = status == QStringLiteral("全部状态") ? QString() : status;
-    invalidateFilter();
+    endFilterChange();
 }
 
 bool CommunicationFilterProxyModel::filterAcceptsRow(int sourceRow,
