@@ -2,6 +2,7 @@
 
 #include "common/protocol.h"
 
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 #include <QTcpSocket>
@@ -38,7 +39,7 @@ private slots:
     void sendHeartbeat();
 
 private:
-    quint64 nextSeq();
+    quint64 nextSeq(const QString &messageType);
     QJsonObject makeTelemetryPayload() const;
     void processCommand(const ProtocolMessage &message);
     void sendMessage(const ProtocolMessage &message, int delayMs = 0);
@@ -50,7 +51,7 @@ private:
     QByteArray m_buffer;
     QTimer m_telemetryTimer;
     QTimer m_heartbeatTimer;
-    quint64 m_nextSeq = 1;
+    QHash<QString, quint64> m_sequences;
     quint64 m_telemetryCount = 0;
     int m_injectedDropsRemaining = 0;
     int m_injectedDelaysRemaining = 0;

@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTextStream>
 #include <QtMath>
 
 VirtualDevice::VirtualDevice(const SimulatorOptions &options, QObject *parent)
@@ -43,7 +44,8 @@ void VirtualDevice::onConnected()
          }},
         {QStringLiteral("interval_ms"), m_telemetryTimer.interval()},
     };
-    sendMessage(ProtocolCodec::hello(m_options.deviceId, helloPayload, nextSeq()));
+    sendMessage(ProtocolCodec::hello(
+        m_options.deviceId, helloPayload, nextSeq(QStringLiteral("hello"))));
 
     if (m_options.invalidOnce) {
         QTimer::singleShot(600, this, [this] {
@@ -113,7 +115,7 @@ void VirtualDevice::onDisconnected()
 void VirtualDevice::sendTelemetry()
 {
     ++m_telemetryCount;
-    const quint64 seq = nextSeq();
+    const quint64 seq = nextSeq(QStringLiteral("telemetry"));
     const bool periodicDrop = m_options.dropEvery > 0
         && static_cast<int>(m_telemetryCount) % m_options.dropEvery == 0;
     const bool injectedDrop = m_injectedDropsRemaining > 0;
@@ -136,15 +138,16 @@ void VirtualDevice::sendTelemetry()
 void VirtualDevice::sendHeartbeat()
 {
     ++m_uptimeSeconds;
-    auto message = ProtocolCodec::heartbeat(m_options.deviceId, nextSeq());
+    auto message = ProtocolCodec::heartbeat(
+        m_options.deviceId, nextSeq(QStringLiteral("heartbeat")));
     message.payload.insert(QStringLiteral("uptime_s"), static_cast<qint64>(m_uptimeSeconds));
     message.payload.insert(QStringLiteral("rssi"), -48 - static_cast<int>(m_telemetryCount % 12));
     sendMessage(message);
 }
 
-quint64 VirtualDevice::nextSeq()
+quint64 VirtualDevice::nextSeq(const QString &messageType)
 {
-    return m_nextSeq++;
+    return ++m_sequences[messageType];
 }
 
 QJsonObject VirtualDevice::makeTelemetryPayload() const
@@ -247,7 +250,12 @@ void VirtualDevice::sendAck(const ProtocolMessage &command,
 {
     const QString commandName = command.payload.value(QStringLiteral("command")).toString();
     sendMessage(ProtocolCodec::ack(
-        m_options.deviceId, command.seq, commandName, success, detail, nextSeq()));
+        m_options.deviceId,
+        command.seq,
+        commandName,
+        success,
+        detail,
+        nextSeq(QStringLiteral("ack"))));
 }
 
 void VirtualDevice::writeLog(const QString &line) const
