@@ -3,6 +3,8 @@
 /dist/
 /release/
 /evidence/
+/deliverables/*-Release/
+/deliverables/*.zip
 *.user
 *.db
 *.db-shm
