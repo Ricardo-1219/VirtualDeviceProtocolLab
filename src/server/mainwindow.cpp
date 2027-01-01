@@ -850,8 +850,6 @@ void MainWindow::onHistoryReady(const QString &deviceId,
     if (deviceId != m_currentDeviceId) {
         return;
     }
-    m_temperatureSeries->clear();
-    m_humiditySeries->clear();
     for (const TelemetrySample &sample : samples) {
         appendChartSample(sample);
     }
