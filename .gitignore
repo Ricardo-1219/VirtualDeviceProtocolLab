@@ -1,0 +1,10 @@
+/build/
+/build-*/
+/dist/
+/release/
+/evidence/
+*.user
+*.db
+*.db-shm
+*.db-wal
+*.log
