@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -23,7 +24,12 @@ TEMPLATE = (
     / "2026秋季学期Qt应用程序开发课程设计材料_V1.3"
     / "03_课程设计报告模板_2026秋季.docx"
 )
-OUTPUT = ROOT / "deliverables" / "设备通信模拟器与协议测试平台-课程设计报告.docx"
+OUTPUT = Path(
+    os.environ.get(
+        "REPORT_OUTPUT",
+        str(ROOT / "deliverables" / "设备通信模拟器与协议测试平台-课程设计报告.docx"),
+    )
+)
 EVIDENCE = ROOT / "evidence" / "portable-release-validation"
 SHOTS = EVIDENCE / "screenshots"
 ASSETS = ROOT / "deliverables" / "report-assets"
@@ -97,7 +103,7 @@ def add_caption(document: Document, body_proto: Paragraph, text: str) -> Paragra
     for run in paragraph.runs:
         run.font.size = Pt(9)
         run.font.bold = True
-        run.font.color.rgb = RGBColor(71, 85, 105)
+        run.font.color.rgb = RGBColor(0, 0, 0)
     return paragraph
 
 
@@ -173,6 +179,96 @@ def style_cell(cell, text: str, *, header: bool, center: bool = False) -> None:
         set_cell_shading(cell, "DCE6F1")
 
 
+def set_paragraph_border(paragraph: Paragraph, color: str = "000000", size: int = 8) -> None:
+    paragraph_properties = paragraph._p.get_or_add_pPr()
+    existing = paragraph_properties.find(qn("w:pBdr"))
+    if existing is not None:
+        paragraph_properties.remove(existing)
+    borders = OxmlElement("w:pBdr")
+    for edge in ("top", "left", "bottom", "right", "between"):
+        border = OxmlElement(f"w:{edge}")
+        border.set(qn("w:val"), "single")
+        border.set(qn("w:sz"), str(size))
+        border.set(qn("w:space"), "4")
+        border.set(qn("w:color"), color)
+        borders.append(border)
+    paragraph_properties.insert_element_before(
+        borders,
+        "w:shd",
+        "w:tabs",
+        "w:suppressAutoHyphens",
+        "w:kinsoku",
+        "w:wordWrap",
+        "w:overflowPunct",
+        "w:topLinePunct",
+        "w:autoSpaceDE",
+        "w:autoSpaceDN",
+        "w:bidi",
+        "w:adjustRightInd",
+        "w:snapToGrid",
+        "w:spacing",
+        "w:ind",
+        "w:contextualSpacing",
+        "w:mirrorIndents",
+        "w:suppressOverlap",
+        "w:jc",
+        "w:textDirection",
+        "w:textAlignment",
+        "w:textboxTightWrap",
+        "w:outlineLvl",
+        "w:divId",
+        "w:cnfStyle",
+        "w:rPr",
+        "w:sectPr",
+        "w:pPrChange",
+    )
+
+
+def add_bordered_text(
+    document: Document,
+    text: str,
+    *,
+    bold: bool = False,
+    centered: bool = False,
+    font_size: float = 9.4,
+) -> Paragraph:
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER if centered else WD_ALIGN_PARAGRAPH.LEFT
+    paragraph.paragraph_format.left_indent = Inches(0)
+    paragraph.paragraph_format.right_indent = Inches(0)
+    paragraph.paragraph_format.first_line_indent = Inches(0)
+    paragraph.paragraph_format.space_before = Pt(0)
+    paragraph.paragraph_format.space_after = Pt(0)
+    paragraph.paragraph_format.line_spacing = 1.12
+    paragraph.paragraph_format.keep_together = True
+    run = paragraph.add_run(text)
+    run.font.name = "宋体"
+    run._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
+    run.font.size = Pt(font_size)
+    run.font.bold = bold
+    run.font.color.rgb = RGBColor(0, 0, 0)
+    set_paragraph_border(paragraph)
+    return paragraph
+
+
+def table_labels(headers: list[str]) -> list[str]:
+    replacements = {
+        "输入 / 处理": "输入与处理",
+        "输出与验收": "输出与验收",
+        "具体配置 / 说明": "具体配置与说明",
+        "关键类 / 技术": "关键类与所用技术",
+        "类型 / 格式": "类型与格式",
+        "字段 / 数据格式": "字段与数据格式",
+        "版本 / 平台": "版本与平台",
+        "Prompt / 任务描述": "任务描述",
+        "测试条件 / 输入": "测试条件与输入",
+        "线程 / 任务": "线程或任务",
+        "启动 / 停止": "启动与停止",
+        "审查 / 修改方式": "审查与修改方式",
+    }
+    return [replacements.get(header, header) for header in headers]
+
+
 def add_table(
     document: Document,
     headers: list[str],
@@ -180,31 +276,15 @@ def add_table(
     widths: list[float],
     *,
     center_columns: set[int] | None = None,
-) -> Table:
-    center_columns = center_columns or set()
-    table = document.add_table(rows=1, cols=len(headers))
-    table.style = "Table Grid"
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    table.autofit = False
-    prevent_row_split(table.rows[0])
-    mark_header_row(table.rows[0])
-    for index, header in enumerate(headers):
-        cell = table.rows[0].cells[index]
-        cell.width = Inches(widths[index])
-        style_cell(cell, header, header=True, center=True)
+) -> None:
+    del widths, center_columns
+    labels = table_labels(headers)
     for values in rows:
-        row = table.add_row()
-        prevent_row_split(row)
-        for index, value in enumerate(values):
-            cell = row.cells[index]
-            cell.width = Inches(widths[index])
-            style_cell(
-                cell,
-                value,
-                header=False,
-                center=index in center_columns,
-            )
-    return table
+        parts = []
+        for label, value in zip(labels, values):
+            cleaned = value.strip().rstrip("。；，")
+            parts.append(f"{label}：{cleaned}")
+        add_bordered_text(document, "；".join(parts) + "。")
 
 
 def set_existing_cell_text(cell, text: str, source_cell) -> None:
@@ -231,6 +311,7 @@ def repack_with_template_parts(generated_docx: Path, output_docx: Path) -> None:
         "docProps/core.xml",
         "word/document.xml",
         "word/_rels/document.xml.rels",
+        "word/footer1.xml",
     }
     temporary = output_docx.with_name(output_docx.stem + ".repack.tmp.docx")
     if temporary.exists():
@@ -255,24 +336,33 @@ def repack_with_template_parts(generated_docx: Path, output_docx: Path) -> None:
     temporary.replace(output_docx)
 
 
+def force_all_text_black(document: Document) -> None:
+    paragraphs: list[Paragraph] = list(document.paragraphs)
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                paragraphs.extend(cell.paragraphs)
+    for section in document.sections:
+        paragraphs.extend(section.footer.paragraphs)
+    for paragraph in paragraphs:
+        for run in paragraph.runs:
+            run.font.color.rgb = RGBColor(0, 0, 0)
+
+
 def main() -> None:
     document = Document(TEMPLATE)
     cover_table = document.tables[0]
 
-    cover_values = {
-        1: "设备通信模拟器与协议测试平台",
-        2: "Qt 界面与通信综合应用",
-        3: "待填写",
-        4: "待填写",
-        5: "待填写",
-        6: "待填写",
-        7: "软件模拟：独立虚拟设备进程、本地 TCP、SQLite",
-        8: "2027 年 1 月 1 日",
-    }
-    for row_index, value in cover_values.items():
-        cell = cover_table.cell(row_index, 1)
-        source_cell = cover_table.cell(row_index, 0)
-        set_existing_cell_text(cell, value, source_cell)
+    cover_rows = [
+        ("项目名称", "设备通信模拟器与协议测试平台"),
+        ("选题方向", "Qt 界面与通信综合应用"),
+        ("专业班级", "待填写"),
+        ("学号", "待填写"),
+        ("姓名", "待填写"),
+        ("指导教师", "待填写"),
+        ("硬件与数据条件", "软件模拟，使用独立虚拟设备进程、本地 TCP 与 SQLite"),
+        ("完成日期", "2027 年 1 月 1 日"),
+    ]
 
     def find_paragraph(prefix: str) -> Paragraph:
         for paragraph in document.paragraphs:
@@ -284,17 +374,21 @@ def main() -> None:
     h2_proto = copy.deepcopy(find_paragraph("1.1 项目背景")._p)
     body_proto = copy.deepcopy(find_paragraph("填写内容：项目应用场景")._p)
 
-    # 保留封面表格，删除模板说明和全部占位正文；随后按同一模板样式重建。
+    # 删除封面表格、模板说明和全部占位正文；封面信息改用带边框的纯文字段落。
     body = document._body._body
     table_element = cover_table._tbl
     seen_table = False
     for child in list(body.iterchildren()):
         if child is table_element:
             seen_table = True
+            body.remove(child)
             continue
         if seen_table and child.tag != qn("w:sectPr"):
             body.remove(child)
 
+    add_bordered_text(document, "项目基本信息", bold=True, centered=True, font_size=10.2)
+    for label, value in cover_rows:
+        add_bordered_text(document, f"{label}：{value}。", font_size=9.4)
     document.add_page_break()
 
     h1_proto_para = Paragraph(h1_proto, document._body)
@@ -305,8 +399,6 @@ def main() -> None:
     h2 = lambda text: add_h2(document, h2_proto_para, text)
     para = lambda text: add_body(document, body_proto_para, text)
     bullet = lambda text: add_bullet(document, body_proto_para, text)
-
-    seen_table = False
 
     # 一、设计任务说明
     h1("一、设计任务说明")
@@ -320,7 +412,7 @@ def main() -> None:
 
     h2("1.2 核心功能与需求分析")
     para(
-        "系统围绕“模拟器上报—协议解析—界面更新—命令下发—设备应答—持久化”的闭环设计。核心需求如下，权限、真实 OTA 和云端管理不纳入本项目边界。"
+        "系统围绕“模拟器上报、协议解析、界面更新、命令下发、设备应答和持久化”的闭环设计。核心需求如下，权限、真实 OTA 和云端管理不纳入本项目边界。"
     )
     add_table(
         document,
@@ -328,7 +420,7 @@ def main() -> None:
         [
             ["F1", "多设备接入", "独立模拟器发送 hello、心跳与遥测", "设备表显示在线状态与实时字段"],
             ["F2", "命令控制", "模式、电源、阈值命令与 command_seq", "收到 ACK，3 秒无应答判超时"],
-            ["F3", "异常检测", "非法 JSON、重复/缺口、断线", "通信状态、告警表与事件码"],
+            ["F3", "异常检测", "非法 JSON、重复或缺口、断线", "通信状态、告警表与事件码"],
             ["F4", "历史与导出", "SQLite 保存遥测/通信/命令", "曲线查询、CSV 导出、统计证据"],
             ["F5", "故障注入", "丢包、延迟、断线命令", "序号缺口与离线事件可复现"],
         ],
@@ -341,11 +433,11 @@ def main() -> None:
         document,
         ["项目项", "具体配置 / 说明"],
         [
-            ["硬件 / 设备", "纯软件模拟；三个 device_simulator.exe 进程；不使用实物硬件"],
+            ["硬件与设备", "纯软件模拟；三个 device_simulator.exe 进程；不使用实物硬件"],
             ["数据来源", "确定性函数生成的温度、湿度、CO₂、电量、功率与 RSSI；无随机控件直写"],
             ["Qt 版本与编译器", "Qt 6.11.2 MinGW 64-bit；MinGW GCC 13.1.0"],
             ["C++ 标准与系统", "C++17；Windows 11 64-bit"],
-            ["第三方库 / 工具", "Qt Widgets、Network、Sql、Charts、Test；CMake、Ninja；无外部业务库"],
+            ["第三方库与工具", "Qt Widgets、Network、Sql、Charts、Test；CMake、Ninja；无外部业务库"],
         ],
         [1.55, 4.75],
         center_columns={0},
@@ -353,13 +445,13 @@ def main() -> None:
 
     h2("1.4 开发计划")
     para(
-        "开发按需求、架构、协议、模拟器、界面、通信、持久化、测试和发布九个阶段推进。D1–D9 为相对工作日，不对应自然日期；实际采用短周期迭代，协议与通信核心先完成，Release 打包和报告整理串行收尾。"
+        "开发按需求、架构、协议、模拟器、界面、通信、持久化、测试和发布九个阶段推进。D1 至 D9 为相对工作日，不对应自然日期；实际采用短周期迭代，协议与通信核心先完成，Release 打包和报告整理串行收尾。"
     )
     add_picture(
         document,
         body_proto_para,
         ASSETS / "development-plan.png",
-        "图 1  课程设计开发计划甘特图",
+        "图1 课程设计开发计划甘特图",
         6.15,
     )
 
@@ -370,7 +462,7 @@ def main() -> None:
         document,
         body_proto_para,
         ASSETS / "architecture.png",
-        "图 2  系统总体架构、分层职责与关键数据流",
+        "图2 系统总体架构、分层职责与关键数据流",
         6.15,
     )
     para(
@@ -397,11 +489,11 @@ def main() -> None:
         document,
         ["数据表", "关键字段", "类型 / 格式", "含义与用途"],
         [
-            ["devices", "device_id, online, sensor values", "TEXT / INTEGER / REAL", "当前设备快照"],
-            ["telemetry", "device_id, timestamp_ms, seq, values", "TEXT / INTEGER / REAL", "历史曲线与遥测查询"],
-            ["communications", "direction, msg_type, status, raw", "TEXT / INTEGER", "收发审计与异常证据"],
-            ["commands", "device_id, seq, command, status", "TEXT / INTEGER", "命令生命周期与 ACK 关联"],
-            ["alarms", "device_id, severity, code, message", "TEXT / INTEGER", "事件、缺口与离线告警"],
+            ["devices", "device_id、online、sensor values", "TEXT、INTEGER、REAL", "当前设备快照"],
+            ["telemetry", "device_id、timestamp_ms、seq、values", "TEXT、INTEGER、REAL", "历史曲线与遥测查询"],
+            ["communications", "direction、msg_type、status、raw", "TEXT、INTEGER", "收发审计与异常证据"],
+            ["commands", "device_id、seq、command、status", "TEXT、INTEGER", "命令生命周期与 ACK 关联"],
+            ["alarms", "device_id、severity、code、message", "TEXT、INTEGER", "事件、缺口与离线告警"],
         ],
         [1.25, 2.1, 1.45, 1.5],
         center_columns={0},
@@ -415,9 +507,9 @@ def main() -> None:
         document,
         ["消息方向", "消息类型", "字段 / 数据格式", "异常处理"],
         [
-            ["设备→Qt", "hello / heartbeat / telemetry", "公共信封 + device_type、rssi、温湿度等 payload", "缺字段拒绝；心跳超时离线"],
+            ["设备→Qt", "hello、heartbeat、telemetry", "公共信封 + device_type、rssi、温湿度等 payload", "缺字段拒绝；心跳超时离线"],
             ["Qt→设备", "command", "command、params、服务端 seq", "离线不下发；3 秒无 ACK 告警"],
-            ["设备→Qt", "ack / event", "command_seq、success、detail；event code", "ACK 未匹配或重复/乱序均告警"],
+            ["设备→Qt", "ack、event", "command_seq、success、detail；event code", "ACK 未匹配、重复或乱序时均告警"],
         ],
         [0.95, 1.35, 2.45, 1.55],
         center_columns={0, 1},
@@ -436,9 +528,9 @@ def main() -> None:
         document,
         ["线程 / 任务", "执行内容", "启动 / 停止", "与 UI 或其他模块的通信"],
         [
-            ["主线程", "Widgets 交互、Model 更新、非阻塞 Socket 事件", "程序启动 / 退出", "同一线程直接信号槽"],
-            ["数据库线程", "建表、INSERT、历史 SELECT、统计", "QThread.start / quit+wait", "值类型跨线程队列信号"],
-            ["模拟器进程", "遥测、心跳、命令和故障行为", "QProcess 启动 / terminate", "本地 TCP，不共享内存"],
+            ["主线程", "Widgets 交互、Model 更新、非阻塞 Socket 事件", "程序启动与退出", "同一线程直接信号槽"],
+            ["数据库线程", "建表、INSERT、历史 SELECT、统计", "QThread.start 启动，quit 和 wait 结束", "值类型跨线程队列信号"],
+            ["模拟器进程", "遥测、心跳、命令和故障行为", "QProcess 启动与终止控制", "本地 TCP，不共享内存"],
         ],
         [1.25, 2.15, 1.45, 1.45],
         center_columns={0},
@@ -452,9 +544,9 @@ def main() -> None:
         document,
         ["页面", "信息与交互", "状态反馈"],
         [
-            ["设备总览", "统计卡、设备表、异常事件表", "在线/离线颜色、告警等级、实时计数"],
-            ["设备详情", "数值卡、趋势曲线、命令与故障按钮", "命令 ACK/超时、设备在线状态"],
-            ["通信日志", "方向/状态筛选、原始 NDJSON、CSV", "RX/TX/SYS、invalid、gap、duplicate"],
+            ["设备总览", "统计卡、设备表、异常事件表", "在线与离线颜色、告警等级、实时计数"],
+            ["设备详情", "数值卡、趋势曲线、命令与故障按钮", "命令 ACK 或超时、设备在线状态"],
+            ["通信日志", "方向与状态筛选、原始 NDJSON、CSV", "RX、TX、SYS 三类方向，以及 invalid、gap、duplicate 状态"],
             ["协议自检", "8 项边界结果、集成计数", "绿色通过、失败原因与证据"],
         ],
         [1.15, 2.9, 2.25],
@@ -465,34 +557,34 @@ def main() -> None:
     h1("三、系统实现与测试")
     h2("3.1 系统界面与核心功能实现")
     para(
-        "以下截图来自最终 Windows Release 包的 --auto-demo 自动演示，窗口由实际运行程序抓取，不是静态界面稿。"
+        "以下截图来自最终 Windows Release 包的“--auto-demo”自动演示，窗口由实际运行程序抓取，不是静态界面稿。"
     )
     add_picture(
         document,
         body_proto_para,
         SHOTS / "01_dashboard.png",
-        "图 3  三台独立模拟设备接入后的设备总览",
+        "图3 三台独立模拟设备接入后的设备总览",
         5.95,
     )
     add_picture(
         document,
         body_proto_para,
         SHOTS / "04_device_detail.png",
-        "图 4  设备详情、实时趋势与模式命令 ACK",
+        "图4 设备详情、实时趋势与模式命令 ACK",
         5.95,
     )
     add_picture(
         document,
         body_proto_para,
         SHOTS / "02_communication_log.png",
-        "图 5  RX/TX/ACK 与遥测缺口通信日志",
+        "图5 RX、TX、ACK 与遥测缺口通信日志",
         5.95,
     )
     add_picture(
         document,
         body_proto_para,
         SHOTS / "03_protocol_tests.png",
-        "图 6  8 项协议边界自检全部通过",
+        "图6 8 项协议边界自检全部通过",
         5.95,
     )
 
@@ -505,13 +597,13 @@ def main() -> None:
         ["编号", "测试条件 / 输入", "预期结果", "实际结果与证据"],
         [
             ["T01", "合法心跳 JSON，device_id=lab-01", "解析成功，seq 保留", "通过；ST01"],
-            ["T02", "不完整 / 未知 / 超长 JSON", "拒绝并返回错误", "通过；ST02/ST07/ST08"],
+            ["T02", "不完整、未知或超长的 JSON", "拒绝并返回错误", "通过；ST02、ST07、ST08"],
             ["T03", "三台模拟器启动", "3 台均完成 hello", "初始在线 3/3"],
             ["T04", "env-01 下发 set_mode", "ACK 关联 command_seq", "ACK 成功 2 条，其中含模式命令"],
             ["T05", "plug-02 每 3 条遥测跳过 1 条", "检测序号缺口", "检测到 4 次 SEQUENCE_GAP"],
             ["T06", "gateway-03 主动断线", "状态离线并告警", "最终在线 2/3；DEVICE_OFFLINE=1"],
             ["T07", "gateway-03 注入非法 JSON", "invalid 日志并返回 error", "invalid_messages=1"],
-            ["T08", "SQLite 持久化统计", "五张业务表有记录", "devices=3, telemetry=26, alarms=4"],
+            ["T08", "SQLite 持久化统计", "五张业务表有记录", "devices=3；telemetry=26；alarms=4"],
         ],
         [0.55, 1.75, 1.65, 2.05],
         center_columns={0},
@@ -530,7 +622,7 @@ def main() -> None:
         "模拟器日志显示 env-01 接收 command seq=10001 后发送 ACK command_seq=10001；plug-02 的遥测序号从 2 跳至 4 时界面记录“推断丢失 1 条”；gateway-03 断线后设备表变为红色离线，告警表出现 DEVICE_OFFLINE。SQLite 中保留 26 条遥测与 57 条通信记录，证明数据经过解析和持久化流程。"
     )
     para(
-        "验收时运行 scripts/run_demo.ps1；所有截图、三个模拟器日志、device_lab.db 和 auto_demo_evidence.json 自动写入指定输出目录。工作区 Release 包还在未设置 Qt/PATH 的普通 PowerShell 会话中完成同一条自动演示，说明部署依赖完整。"
+        "验收时运行 scripts/run_demo.ps1；所有截图、三个模拟器日志、device_lab.db 和 auto_demo_evidence.json 自动写入指定输出目录。工作区 Release 包还在未配置 Qt 与 PATH 环境变量的普通 PowerShell 会话中完成同一条自动演示，说明部署依赖完整。"
     )
 
     h2("3.4 Git 版本管理记录")
@@ -558,7 +650,7 @@ def main() -> None:
         [
             [
                 "OpenAI Codex",
-                "GPT-5 / Codex 桌面环境",
+                "GPT-5，Codex 桌面环境",
                 "材料归纳、选题比较、架构与代码生成、错误定位、测试和报告草稿",
                 "以本机编译、ctest、真实进程演示、SQLite 统计和逐页渲染作为验收",
             ]
@@ -592,7 +684,7 @@ def main() -> None:
         "问题 2：序号语义与丢包误判。AI 初稿让所有消息共用一个递增 seq，但心跳与遥测交错时，相邻遥测的自然序号差会大于 1。代码审查后把 seq 改为按 msg_type 独立递增，模拟器用哈希表维护各类型计数，服务器按遥测类型检测缺口。重新运行后正常心跳不触发告警，每 3 条丢 1 条时稳定出现 SEQUENCE_GAP。"
     )
     para(
-        "问题 3：Qt 6.11 代理模型接口弃用与实时图表。编译警告显示 invalidateFilter 已弃用，四个筛选器改为 beginFilterChange/endFilterChange；实时按秒追加数据时曲线动画长期停留在入场状态，改为无动画并在历史响应时保留实时点。最终截图可看到温度与湿度的连续趋势。"
+        "问题 3：Qt 6.11 代理模型接口弃用与实时图表。编译警告显示 invalidateFilter 已弃用，四个筛选器改为 beginFilterChange 和 endFilterChange；实时按秒追加数据时曲线动画长期停留在入场状态，改为无动画并在历史响应时保留实时点。最终截图可看到温度与湿度的连续趋势。"
     )
 
     h2("4.4 本人对关键代码的理解")
@@ -612,6 +704,8 @@ def main() -> None:
         "AI 辅助提高了架构草案、Qt 样板代码和报告整理的效率，也暴露了路径兼容、序号模型和接口版本等需要人工审查的问题。后续可在保持当前协议兼容的基础上增加消息回放、延迟抖动、丢包统计报表和更多自动化网络故障测试；实训中也可在不改变监控端解析流程的前提下替换为 ESP32 TCP 设备。"
     )
 
+    force_all_text_black(document)
+
     # 清除模板占位说明中可能残留的零长度文本并更新元数据。
     document.core_properties.title = "设备通信模拟器与协议测试平台课程设计报告"
     document.core_properties.subject = "Qt 应用程序开发课程设计"
@@ -621,8 +715,11 @@ def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     generated_output = OUTPUT.with_name(OUTPUT.stem + ".generated.docx")
     document.save(generated_output)
-    repack_with_template_parts(generated_output, OUTPUT)
-    generated_output.unlink()
+    if os.environ.get("REPORT_SKIP_REPACK") == "1":
+        generated_output.replace(OUTPUT)
+    else:
+        repack_with_template_parts(generated_output, OUTPUT)
+        generated_output.unlink()
     print(OUTPUT)
 
 
