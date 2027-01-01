@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -347,6 +348,36 @@ def force_all_text_black(document: Document) -> None:
     for paragraph in paragraphs:
         for run in paragraph.runs:
             run.font.color.rgb = RGBColor(0, 0, 0)
+
+
+def remove_paragraph_markers(document: Document) -> None:
+    bullet_pattern = re.compile(r"^\s*(?:[•·●○▪■□◆◇]\s*|[-*]\s+)")
+
+    def clean(paragraph: Paragraph) -> None:
+        for numbering in list(paragraph._p.xpath("./w:pPr/w:numPr")):
+            numbering.getparent().remove(numbering)
+        original = paragraph.text
+        match = bullet_pattern.match(original)
+        if not match:
+            return
+        remaining = len(match.group(0))
+        for run in paragraph.runs:
+            if remaining <= 0:
+                break
+            if len(run.text) <= remaining:
+                remaining -= len(run.text)
+                run.text = ""
+            else:
+                run.text = run.text[remaining:]
+                remaining = 0
+
+    for paragraph in document.paragraphs:
+        clean(paragraph)
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    clean(paragraph)
 
 
 def main() -> None:
@@ -704,6 +735,7 @@ def main() -> None:
         "AI 辅助提高了架构草案、Qt 样板代码和报告整理的效率，也暴露了路径兼容、序号模型和接口版本等需要人工审查的问题。后续可在保持当前协议兼容的基础上增加消息回放、延迟抖动、丢包统计报表和更多自动化网络故障测试；实训中也可在不改变监控端解析流程的前提下替换为 ESP32 TCP 设备。"
     )
 
+    remove_paragraph_markers(document)
     force_all_text_black(document)
 
     # 清除模板占位说明中可能残留的零长度文本并更新元数据。

@@ -77,7 +77,7 @@ def make_architecture() -> None:
     rounded_box(
         draw,
         (55, 185, 390, 655),
-        "• 确定性遥测\n• 心跳与 ACK\n• 延迟 / 丢包\n• 非法 JSON\n• 主动断线",
+        "确定性遥测\n心跳与 ACK\n延迟 / 丢包\n非法 JSON\n主动断线",
         fill="#EEF6FF",
         outline="#60A5FA",
         title="虚拟设备进程",
@@ -93,7 +93,7 @@ def make_architecture() -> None:
     rounded_box(
         draw,
         (520, 255, 800, 720),
-        "• UTF-8 NDJSON 按行分帧\n• 单行上限 64 KiB\n• hello 握手\n• seq 按消息类型递增\n• command / ACK\n• command_seq 关联\n• 非法字段返回 error",
+        "UTF-8 NDJSON 按行分帧\n单行上限 64 KiB\nhello 握手\nseq 按消息类型递增\ncommand / ACK\ncommand_seq 关联\n非法字段返回 error",
         fill="#FFF7E8",
         outline="#F59E0B",
         title="本地 TCP 协议层",
