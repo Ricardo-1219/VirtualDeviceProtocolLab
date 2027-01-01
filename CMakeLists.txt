@@ -28,6 +28,28 @@ qt_add_executable(device_simulator
 )
 target_link_libraries(device_simulator PRIVATE protocol_core Qt6::Core Qt6::Network)
 
+qt_add_executable(device_lab
+    src/server/main.cpp
+    src/server/mainwindow.cpp
+    src/server/mainwindow.h
+    src/server/appcontroller.cpp
+    src/server/appcontroller.h
+    src/server/databaseworker.cpp
+    src/server/databaseworker.h
+    src/server/models.cpp
+    src/server/models.h
+    src/server/simulatorlauncher.cpp
+    src/server/simulatorlauncher.h
+    resources/resources.qrc
+)
+target_link_libraries(device_lab PRIVATE
+    protocol_core
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::Sql
+    Qt6::Charts
+)
+
 qt_add_executable(protocol_tests
     tests/tst_protocol.cpp
 )
@@ -36,4 +58,4 @@ target_link_libraries(protocol_tests PRIVATE protocol_core Qt6::Test)
 enable_testing()
 add_test(NAME protocol_tests COMMAND protocol_tests)
 
-install(TARGETS device_simulator RUNTIME DESTINATION .)
+install(TARGETS device_lab device_simulator RUNTIME DESTINATION .)
